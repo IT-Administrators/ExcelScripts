@@ -1,0 +1,192 @@
+// This file was created via Excel Script Editor and is saved under:
+// $env:OneDriveCommcercial\Documents\OfficeScripts
+/**
+* Parse rows of string into a table or cells.
+* The result is created in a new worksheet called TARGET_SHEET.
+* 
+* The DELIMITER parameter specified the delimiter used for splitting the strings into columns.
+* RESPECT_QUOTES ignores the delimiter encapsulated in quotes.
+* 
+* Append parsed rows either:
+*  - into a table (if CREATE_TABLE = true)
+*  - or directly into cells (if CREATE_TABLE = false)
+* First selection creates headers if table mode is active.
+*/
+const DELIMITER = "|";
+const RESPECT_QUOTES = true;
+const CREATE_TABLE = false;   // <-- CHANGE THIS TO false IF NO TABLE NEEDED
+
+function main(workbook: ExcelScript.Workbook) {
+  
+  const TARGET_SHEET = "Parsed Data";
+  const TARGET_TABLE = "ParsedTable";
+  // Get active worksheet. This is required to get all used rows in the current worksheet.
+  const sheet = workbook.getActiveWorksheet();
+  // Get all used rows.
+  const selection = sheet.getUsedRange();
+  // To convert single range uncomment this line and comment the one above.
+  //const selection = workbook.getSelectedRange();
+  // Read the input of all used rows into a string[].
+  const lines = getSelectionLines(selection);
+  
+  // If nothing is selected write warning.
+  //if (lines.length === 0) {
+  //  console.log("No text found to parse.");
+  //  return;
+  //}
+
+  // Parse
+  const parsedRows: string[][] = lines.map(line =>
+    parseLineByDelimiter(line, DELIMITER, RESPECT_QUOTES)
+  );
+  // Determine max columns
+  const maxCols = parsedRows.reduce((m, r) => Math.max(m, r.length), 0);
+  // Pad rows
+  const paddedRows: (string | number | boolean)[][] = parsedRows.map(r => {
+    const row = [...r];
+    while (row.length < maxCols) row.push("");
+    return row;
+  });
+  // Get or create sheet
+  let ws = workbook.getWorksheet(TARGET_SHEET);
+  if (!ws) ws = workbook.addWorksheet(TARGET_SHEET);
+  //
+  // ─────────────────────────────────────────────────────
+  //  CASE 1: CREATE_TABLE = FALSE -> write plain rows only
+  // ─────────────────────────────────────────────────────
+  //
+  if (!CREATE_TABLE) {
+    let used = ws.getUsedRange();
+    let nextRow = used ? used.getRowCount() : 0;
+    const targetRange = ws.getRangeByIndexes(
+      nextRow,
+      0,
+      paddedRows.length,
+      maxCols
+    );
+    targetRange.setValues(paddedRows);
+    ws.getUsedRange()?.getFormat().autofitColumns();
+    ws.activate();
+    return;
+  }
+  //
+  // ─────────────────────────────────────────────────────
+  //  CASE 2: CREATE_TABLE = TRUE -> tables enabled
+  // ─────────────────────────────────────────────────────
+  //
+  let table = workbook.getTable(TARGET_TABLE);
+  if (!table) {
+    //
+    // First run -> create table
+    //
+    const headerRow: (string | number | boolean)[] = paddedRows[0];
+    const dataRows = paddedRows.slice(1);
+    const headerRange = ws.getRangeByIndexes(0, 0, 1, maxCols);
+    headerRange.setValues([headerRow]);
+    table = workbook.addTable(headerRange.getAddress(), true);
+    table.setName(TARGET_TABLE);
+    if (dataRows.length > 0) {
+      table.addRows(-1, dataRows);
+    }
+  } else {
+    //
+    // Table exists -> append data only
+    //
+    // Ensure table has enough columns
+    const currentCols = table.getColumns().length;
+    if (maxCols > currentCols) {
+      const toAdd = maxCols - currentCols;
+      for (let i = 0; i < toAdd; i++) {
+        const newColName = `NewColumn${currentCols + i + 1}`;
+        // https://learn.microsoft.com/en-us/javascript/api/office-scripts/excelscript/excelscript.table?view=office-scripts#excelscript-excelscript-table-addcolumn-member(1)
+        // Signature: addColumn(index: number, values: string[][], name?: string)
+        table.addColumn(
+          -1,              // append at end
+          [""],          // a placeholder value (required by API)
+          newColName       // actual column name
+        );
+      }
+    }
+    // Append rows
+    table.addRows(-1, paddedRows);
+  }
+  ws.getUsedRange()?.getFormat().autofitColumns();
+  ws.activate();
+}
+/** Robust split:
+ * - If RESPECT_QUOTES, delimiter only splits outside quotes; supports escaped quotes ("")
+ * - Preserves empty fields from leading/trailing delimiters
+ */
+function parseLineByDelimiter(line: string, delimiter: string, respectQuotes: boolean): string[] {
+  const delim = delimiter;
+  if (!respectQuotes) {
+    // Manual split to preserve empty leading/trailing fields
+    const parts: string[] = [];
+    if (!delim) return [line];
+    let start = 0;
+    for (let i = 0; i <= line.length - delim.length; i++) {
+      if (line.substring(i, i + delim.length) === delim) {
+        parts.push(line.substring(start, i));
+        start = i + delim.length;
+        i = start - 1;
+      }
+    }
+    parts.push(line.substring(start));
+    return parts.map((s) => s.trim());
+  }
+  // Quote-aware parsing
+  const result: string[] = [];
+  let current = "";
+  let inQuotes = false;
+  const L = line.length;
+  const dL = delim.length;
+  for (let i = 0; i < L; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      const nextIsQuote = i + 1 < L && line[i + 1] === '"';
+      if (inQuotes && nextIsQuote) {
+        current += '"'; // escaped quote
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+      continue;
+    }
+    if (!inQuotes && dL > 0 && i + dL <= L && line.substring(i, i + dL) === delim) {
+      result.push(current.trim());
+      current = "";
+      i += dL - 1;
+    } else {
+      current += ch;
+    }
+  }
+  result.push(current.trim());
+  return result;
+}
+/** Read the current selection into lines of text safely */
+function getSelectionLines(selection: ExcelScript.Range): string[] {
+  const texts: string[][] = selection.getTexts();
+  const lines: string[] = [];
+  if (texts && Array.isArray(texts)) {
+    for (const row of texts) {
+      for (const cellText of row) {
+        if (cellText === null || cellText === undefined) continue;
+        const parts = String(cellText).split(/\r?\n/);
+        for (const p of parts) {
+          if (p.length > 0) lines.push(p);
+        }
+      }
+    }
+  }
+  if (lines.length === 0) {
+    try {
+      const singleText = selection.getText();
+      if (singleText) {
+        return singleText.split(/\r?\n/).filter((p) => p.length > 0);
+      }
+    } catch {
+      // ignore
+    }
+  }
+  return lines;
+}

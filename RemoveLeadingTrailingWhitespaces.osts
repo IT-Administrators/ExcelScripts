@@ -1,0 +1,31 @@
+// This file was created via Excel Script Editor and is saved under:
+// $env:OneDriveCommcercial\Documents\OfficeScripts
+/**
+ * This script removes leading and trailing whitespaces
+ * from all used cells in every worksheet in the workbook.
+ */
+function main(workbook: ExcelScript.Workbook) {
+  // Get all worksheets in current workbook
+  const sheets = workbook.getWorksheets();
+  sheets.forEach( sheet => {
+    // Get the used range of the sheet (skips empty regions)
+    const usedRange = sheet.getUsedRange();
+    if (!usedRange) {
+      return;
+    } // skip empty sheet
+    const values = usedRange.getValues();
+
+    // Iterate through all cells and trim text
+    const cleanedValues = values.map(row =>
+      row.map(cellValue => {
+        if (typeof cellValue === "string") {
+          return cellValue.trim(); // Remove leading/trailing spaces
+        }
+        return cellValue; // Keep non-string values unchanged
+      })
+    );
+
+    // Put cleaned values back into the range
+    usedRange.setValues(cleanedValues);
+  })
+}

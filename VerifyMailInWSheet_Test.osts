@@ -1,0 +1,29 @@
+/** Create test content for the VerifyMailInWSheet script. */
+function main(workbook: ExcelScript.Workbook) {
+    const sheet = workbook.getActiveWorksheet();
+
+    // Clear old data
+    sheet.getUsedRange()?.clear(ExcelScript.ClearApplyTo.all);
+
+    // Create headers
+    const headers = [["Name", "Email 1", "Email 2", "Notes"]];
+    sheet.getRange("A1:D1").setValues(headers);
+    sheet.getRange("A1:D1").getFormat();
+
+    // Test data: mix of valid, invalid, and non‑email text
+    const data = [
+        ["Alice", "alice@example.com", "a.second@example.org", "All valid"],
+        ["Bob", "bob@", "bob@invalid", "Invalid emails"],
+        ["Charlie", "charlie@example.com", "", "One empty"],
+        ["Demi", "demo@company", "demo@company.", "Invalid formats"],
+        ["Eve", "eve@valid.com", "not-an-email", "One invalid"],
+        ["Frank", "", "", "No emails"],
+        ["Gina", "gina.smith@domain.net", "g.smith@domain", "Mixed"]
+    ];
+
+    // Insert data starting at A2
+    sheet.getRange("A2:D8").setValues(data);
+
+    // Autofit columns
+    sheet.getUsedRange().getFormat().autofitColumns();
+}

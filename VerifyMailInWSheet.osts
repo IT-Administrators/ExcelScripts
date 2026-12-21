@@ -1,0 +1,93 @@
+/**Verify mailaddress in the used range or the specified column. 
+ * 
+ * The regex used for matching is not RFC-5322 compatible but should match 99% of mailaddresses.
+ * 
+ * It only matches:
+ * - Local part rules [A-Za-z0-9._%+-]+
+ * - Domain rules [A-Za-z0-9.-]+
+ * - Allows subdomains
+ * - Top-level domain rules [A-Za-z]{2,63}
+*/
+// ==========================================
+// CONFIGURATION
+// Examples:
+// let columnsToCheck = ["B"];          // Only column B
+// let columnsToCheck = ["A","C","F"];  // Multiple columns
+// let columnsToCheck: string[] = [];   // Empty = all columns
+// ==========================================
+let columnsToCheck: string[] = []; // <--- MODIFY THIS
+// ==========================================
+
+function main(workbook: ExcelScript.Workbook) {
+    const sheet = workbook.getActiveWorksheet();
+    const usedRange = sheet.getUsedRange();
+
+    if (!usedRange) {
+        console.log("No data found.");
+        return;
+    }
+
+    const rowCount = usedRange.getRowCount();
+    const colCount = usedRange.getColumnCount();
+    const startRow = usedRange.getRowIndex();
+    const startCol = usedRange.getColumnIndex();
+
+    // Convert column letters to zero‑based indices
+    let targetCols: number[] = [];
+
+    if (columnsToCheck.length === 0) {
+        // Use ALL columns
+        for (let c = 0; c < colCount; c++) {
+            targetCols.push(c);
+        }
+    } else {
+        for (let colLetter of columnsToCheck) {
+            const index = columnLetterToIndex(colLetter);
+            if (index >= 0 && index < colCount) {
+                targetCols.push(index);
+            }
+        }
+    }
+
+    // Email validation regex
+  const emailRegex = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,63}$/;
+
+    // Scan rows and specified columns
+    for (let r = 0; r < rowCount; r++) {
+        let rowHasInvalidEmail = false;
+
+        for (let c of targetCols) {
+            const cell = usedRange.getCell(r, c);
+            const value = cell.getValue();
+            const text = value ? value.toString().trim() : "";
+
+            if (text.includes("@") && !emailRegex.test(text)) {
+                rowHasInvalidEmail = true;
+                break;
+            }
+        }
+
+        // Highlight entire row if invalid email found
+        if (rowHasInvalidEmail) {
+            const rowRange = sheet.getRangeByIndexes(
+                startRow + r,
+                startCol,
+                1,
+                colCount
+            );
+            rowRange.getFormat().getFill().setColor("red");
+        }
+    }
+}
+
+// Convert column letter(s) (A, B, C... AA, AB...) -> zero‑based index
+function columnLetterToIndex(col: string): number {
+    col = col.toUpperCase();
+    let index = 0;
+
+    for (let i = 0; i < col.length; i++) {
+        index = index * 26 + (col.charCodeAt(i) - 64);
+    }
+
+    return index - 1; // zero‑based
+}

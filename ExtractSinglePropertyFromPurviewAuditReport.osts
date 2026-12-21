@@ -1,0 +1,67 @@
+/**
+* This script extracts all values from the specified column, in a purview audit report.
+* The column must contain a json payload. 
+* Currently only one new column is supported.
+*/
+
+// Column name which contains the json output.
+let ColumnName = "AuditData";
+// Name for the newly added column.
+let NewColumnName = "NetworkMessageId";
+
+function main(workbook: ExcelScript.Workbook) {
+    // Get active worksheet.
+    const worksheet = workbook.getActiveWorksheet();
+    // Get all tables on the current worksheet.
+    const tables = worksheet.getTables();
+
+    if (tables.length === 0) {
+        throw new Error("No tables found.");
+    }
+    // Get the first table.
+    const table = tables[0];
+    // Get the column matching the specified name.
+    const column = table.getColumnByName(ColumnName);
+    // Get all values inside the specified column.
+    const values = column.getRangeBetweenHeaderAndTotal().getValues()
+    try {
+        // Check new column already exists.
+        const checkColumn = table.getColumnByName(NewColumnName);
+        // If not create new column.
+        if (checkColumn == null){
+            const newColumn = table.addColumn();
+            newColumn.setName(NewColumnName);
+        }
+    }
+    catch {
+        console.log("Column already exists.");
+    }
+    // console.log(typeof values[0][0]);
+    // console.log(values[0][0]);
+    // console.log(JSON.stringify(values));
+
+    // Get json text as string.
+    const jsonText = values[0][0] as string;
+    const auditData: { [key: string]: string | number | boolean | null } =  JSON.parse(jsonText) as { [key: string]: string | number | boolean | null };
+    //console.log(auditData["NetworkMessageId"]);
+    // console.log(auditData);
+
+    // Array to store extracted property.
+    const  propertyResult: string[][] = [];
+    values.forEach(row => {
+
+        const jsonText = row[0] as string;
+        // Parse value and insert into json object.
+        const auditData: { [key: string]: string | number | boolean | null } =
+        JSON.parse(jsonText) as { [key: string]: string | number | boolean | null };
+        const networkMessageId = auditData["NetworkMessageId"];
+
+        //console.log(`NetworkMessageId: ${networkMessageId}`);
+        propertyResult.push([networkMessageId?.toString() ?? ""]);
+    });
+    //console.log(propertyResult);
+    // Get new column to inster into.
+    const colToFill = table.getColumnByName(NewColumnName);
+    // Add values to specified column.
+    colToFill.getRangeBetweenHeaderAndTotal().setValues(propertyResult)
+}

@@ -1,0 +1,181 @@
+/** Solve sudoku in excel via script
+ * Prerequisites:
+ *  - Fields must be filled in range A1-I9
+ *  - Empty fields must be filled with 0 (zero)
+ */
+function main(workbook: ExcelScript.Workbook) {
+    const sheet = workbook.getActiveWorksheet();
+
+    // Clear formatting
+    sheet.getUsedRange().getFormat().getFill().clear();
+
+    // Read board
+    const board = readBoard(sheet);
+
+    // Validate board
+    const invalid = validateSudoku(board);
+
+    // Highlight invalid cells
+    let hasInvalid = false;
+    for (let r = 0; r < 9; r++) {
+        for (let c = 0; c < 9; c++) {
+            if (invalid[r][c]) {
+                sheet.getCell(r, c).getFormat().getFill().setColor("red");
+                hasInvalid = true;
+            }
+        }
+    }
+
+    if (hasInvalid) {
+        console.log("Invalid Sudoku entries found. Fix them before solving.");
+        return;
+    }
+
+    // Solve
+    const solved = solveSudoku(board);
+
+    if (!solved) {
+        console.log("No solution exists for this Sudoku.");
+        return;
+    }
+
+    // Write solved board
+    writeBoard(sheet, board);
+    console.log("Sudoku solved successfully.");
+}
+
+/* ------------------------------
+   Read / Write helper functions
+-------------------------------- */
+/**Read board into array */
+function readBoard(sheet: ExcelScript.Worksheet): number[][] {
+    // Result board
+    let board: number[][] = [];
+    for (let r = 0; r < 9; r++) {
+        // Iterate over rows
+        let row: number[] = [];
+        for (let c = 0; c < 9; c++) {
+            // Add numbers inside row to board
+            row.push(Number(sheet.getCell(r, c).getValue()) || 0);
+        }
+        board.push(row);
+    }
+    return board;
+}
+/**Write board */
+function writeBoard(sheet: ExcelScript.Worksheet, board: number[][]) {
+    for (let r = 0; r < 9; r++) {
+        for (let c = 0; c < 9; c++) {
+            sheet.getCell(r, c).setValue(board[r][c]);
+        }
+    }
+}
+
+/* ------------------------------
+   Validation Function
+-------------------------------- */
+/**Validate sudoku is correct. 
+ * A sudoku is correct if each number from 1-9 only exists once per row and column. */
+function validateSudoku(board: number[][]): boolean[][] {
+    const invalid = Array.from({ length: 9 }, () => Array(9).fill(false));
+
+    // Helper to detect duplicates in sets
+    function markDuplicates(values: number[], coords: { r: number; c: number }[]) {
+        let seen: Record<number, number[]> = {};
+        values.forEach((val, idx) => {
+            if (val === 0) return;
+            if (!seen[val]) seen[val] = [];
+            seen[val].push(idx);
+        });
+
+        for (const val in seen) {
+            if (seen[val].length > 1) {
+                for (const idx of seen[val]) {
+                    const { r, c } = coords[idx];
+                    invalid[r][c] = true;
+                }
+            }
+        }
+    }
+
+    // Check rows
+    for (let r = 0; r < 9; r++) {
+        markDuplicates(
+            board[r],
+            Array.from({ length: 9 }, (_, c) => ({ r, c }))
+        );
+    }
+
+    // Check columns
+    for (let c = 0; c < 9; c++) {
+        markDuplicates(
+            board.map(row => row[c]),
+            Array.from({ length: 9 }, (_, r) => ({ r, c }))
+        );
+    }
+
+    // Check 3×3 boxes
+    for (let br = 0; br < 3; br++) {
+        for (let bc = 0; bc < 3; bc++) {
+            const values: number[] = [];
+            const coords: { r: number; c: number }[] = [];
+            for (let r = 0; r < 3; r++) {
+                for (let c = 0; c < 3; c++) {
+                    const rr = br * 3 + r;
+                    const cc = bc * 3 + c;
+                    values.push(board[rr][cc]);
+                    coords.push({ r: rr, c: cc });
+                }
+            }
+            markDuplicates(values, coords);
+        }
+    }
+
+    return invalid;
+}
+
+/* ------------------------------
+   Solver Function (Backtracking)
+-------------------------------- */
+/**Solve the current sudoku */
+function solveSudoku(board: number[][]): boolean {
+    for (let r = 0; r < 9; r++) {
+        for (let c = 0; c < 9; c++) {
+            if (board[r][c] === 0) {
+                for (let num = 1; num <= 9; num++) {
+                    if (isValid(board, r, c, num)) {
+                        board[r][c] = num;
+                        if (solveSudoku(board)) return true;
+                        board[r][c] = 0;
+                    }
+                }
+                return false;
+            }
+        }
+    }
+    return true;
+}
+/**Check if row current row or column is valid */
+function isValid(board: number[][], row: number, col: number, num: number): boolean {
+    // Row
+    for (let x = 0; x < 9; x++) {
+        if (board[row][x] === num) return false;
+    }
+
+    // Column
+    for (let y = 0; y < 9; y++) {
+        if (board[y][col] === num) return false;
+    }
+
+    // Box
+    const sr = Math.floor(row / 3) * 3;
+    const sc = Math.floor(col / 3) * 3;
+
+    for (let r = 0; r < 3; r++) {
+        for (let c = 0; c < 3; c++) {
+            if (board[sr + r][sc + c] === num) return false;
+        }
+    }
+
+    return true;
+}
